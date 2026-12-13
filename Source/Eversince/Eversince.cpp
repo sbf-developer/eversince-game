@@ -1,6 +1,7 @@
 #include "Eversince.h"
 #include "Geometry.h"
 #include "Engine/Canvas.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/SkyLight.h"
@@ -93,6 +94,13 @@ AActor* AEversinceMode::Generate(FIntPoint Cell)
         auto* Tree=Geometry::Mesh(Tile,Tile->GetRootComponent(),Name,At-Tile->GetActorLocation(),true);
         Tree->SetRelativeRotation(FRotator(0,Atlas::hash(X,J)*360,0));
         Tree->SetRelativeScale3D(FVector(.69+Atlas::hash(Z,J)*.63));
+        if(!Rock&&Kind<2&&J%2){
+            const auto Patch=Site(U+.9,V+.6);
+            auto* Flowers=Geometry::Mesh(Tile,Tile->GetRootComponent(),TEXT("Meadow"),Patch-Tile->GetActorLocation());
+            Flowers->SetCullDistance(2700);
+            Flowers->SetCastShadow(false);
+            Flowers->SetRelativeRotation(FRotator(0,Atlas::hash(X+J,Z)*360,0));
+        }
         if(!Rock){
             Tree->ComponentTags.Add(TEXT("Tree"));
             Tree->ComponentTags.Add(FName(*FString::FromInt(J)));
@@ -122,6 +130,22 @@ void AEversinceMode::Village()
         return Geometry::Mesh(Settlement,Settlement->GetRootComponent(),Name,Site(U,V),Solid);
     };
     auto* Inn=Add(TEXT("Inn"),6,-15,true);
+    for(int Side:{-1,1}){
+        auto* Lantern=Geometry::Mesh(Settlement,Inn,TEXT("Lantern"),FVector(-224,Side*110,157));
+        auto* Glow=NewObject<UPointLightComponent>(Settlement);
+        Glow->SetupAttachment(Lantern);
+        Glow->SetRelativeLocation(FVector(-15,0,13));
+        Glow->SetLightColor(FLinearColor(1,.42,.12));
+        Glow->SetIntensity(1300);
+        Glow->SetAttenuationRadius(345);
+        Glow->SetCastShadows(false);
+        Glow->RegisterComponent();
+    }
+    for(int J=0;J<12;J++){
+        auto* Flyer=Add(J<5?TEXT("Gull"):TEXT("Butterfly"),-12,10,false);
+        Flyer->SetCastShadow(false);
+        Flyers.Add(Flyer);
+    }
     Add(TEXT("Keep"),16,-17,true);
     Add(TEXT("Library"),25,-14,true);
     Add(TEXT("Market"),15,-6,true);
@@ -146,22 +170,47 @@ void AEversinceMode::Village()
 }
 void AEversinceMode::UpdateAgents(float Dt,const FVector& Player)
 {
+    Flash=FMath::Max(0.,Flash-Dt);
+    for(int J=0;J<Flyers.Num();J++){
+        auto* M=Flyers[J];
+        const bool Gull=J<5;
+        const double T=Age*(Gull?.19+.012*J:.86+.04*J)+J*2.41;
+        const double Radius=Gull?19.+J:1.2;
+        const double U=(Gull?-18.:-12.+(J-8)*.8)+Radius*FMath::Cos(T);
+        const double V=(Gull?-4.:10.)+Radius*.7*FMath::Sin(T);
+        FVector At=Site(U,V);
+        At.Z=(Gull?2350.:At.Z+92)+FMath::Sin(2*T)*(Gull?143:25);
+        bool Visible=FVector::DistSquared(At,Player)<(Gull?144000000.:4000000.)&&(Gull||(Hour>6&&Hour<20&&Snow<.3));
+        M->SetVisibility(Visible);
+        if(!Visible)continue;
+        const double Yaw=FVector(.7*FMath::Cos(T),FMath::Sin(T),0).Rotation().Yaw;
+        M->SetWorldLocationAndRotation(At,FRotator(0,Yaw,12*FMath::Sin(T)));
+        if(Age>=NextWind)Geometry::Pose(M,Gull?TEXT("Gull"):TEXT("Butterfly"),
+            Gull?Age*6+J:Age*24+J,false,false);
+    }
     for(auto& A:Agents){
         FVector At=A.Model->GetComponentLocation();
         const double Distance=FVector::Dist2D(At,Player);
         if(Distance>9500)continue;
-        bool Flee=!A.bResident&&Distance<520;
+        const bool Scared=Age<A.Alarm;
+        bool Flee=Scared||(!A.bResident&&Distance<520);
+        if(Age<A.Flinch){
+            auto R=A.Model->GetComponentRotation();
+            R.Pitch=FMath::Sin((A.Flinch-Age)*10)*16;
+            A.Model->SetWorldRotation(R);
+            continue;
+        }
         if(Age>=A.Next||Flee){
             A.Next=Age+FMath::FRandRange(3,10);
             FVector Base=A.Home;
-            if(A.bResident&&Hour>=8&&Hour<18)Base=Site(14+A.Job*2,-3);
-            if(A.bResident&&A.Trust>2&&Distance<1100)Base=Player;
+            if(Age>=A.Alarm&&A.bResident&&Hour>=8&&Hour<18)Base=Site(14+A.Job*2,-3);
+            if(Age>=A.Alarm&&A.bResident&&A.Trust>2&&Distance<1100)Base=Player;
             A.Goal=Flee?At+(At-Player).GetSafeNormal2D()*800:Base+FVector(FMath::FRandRange(-290,290),FMath::FRandRange(-290,290),0);
         }
         FVector Dir=(A.Goal-At).GetSafeNormal2D();
-        bool Resting=FVector::Dist2D(A.Goal,At)<35||(A.bResident&&Distance<180);
+        bool Resting=FVector::Dist2D(A.Goal,At)<35||(!Scared&&A.bResident&&Distance<180);
         if(Distance<3300&&Age>=A.NextPose){
-            Geometry::Pose(A.Model,A.Shape,Resting?(A.bResident?0.:Age*1.7):A.Phase,Flee,Resting);
+            Geometry::Pose(A.Model,A.Shape,Resting?(Age*1.7+A.Job):A.Phase,Flee,Resting);
             A.NextPose=Age+(Distance<1000?.04:.1);
         }
         if(Resting)continue;
@@ -199,7 +248,8 @@ void AEversinceMode::Tick(float Dt)
     const FVector P=Player->GetActorLocation();
     Stream(P,false);
     UpdateSky(Dt);
-    if(Age>NextWind){
+    UpdateAgents(Dt,P);
+    if(Age>=NextWind){
         NextWind=Age+.05;
         const auto Center=CellOf(P);
         for(auto& Pair:Tiles){
@@ -209,12 +259,15 @@ void AEversinceMode::Tick(float Dt)
             for(auto* M:Pieces)if(M->ComponentHasTag(TEXT("Tree"))){
                 auto R=M->GetRelativeRotation();
                 const auto At=M->GetComponentLocation();
-                R.Roll=(.45+Snow)*FMath::Sin(Age*1.6+At.Y*.003+At.X*.002);
+                double Gust=Age*1.6+At.Y*.003+At.X*.002;
+                const double Wake=FMath::Clamp(1.-FVector::Dist(At+FVector::UpVector*400,P)/620.,0.,1.)
+                    *FMath::Min(1.,Player->GetVelocity().Size()/1300.);
+                R.Roll=(.55+Snow+3.*Wake)*FMath::Sin(Gust)+.3*FMath::Sin(Gust*2.3);
+                R.Pitch=.35*FMath::Cos(Gust*.67);
                 M->SetRelativeRotation(R);
             }
         }
     }
-    UpdateAgents(Dt,P);
     if(Age>=(Strategy.turn+1)*20.)Strategy.advance();
     Door->SetRelativeRotation(FMath::RInterpTo(Door->GetRelativeRotation(),FRotator(0,bOpen?95:0,0),Dt,7));
     int32 K=Atlas::region(P.Y/100,-P.X/100);
@@ -231,7 +284,7 @@ void AEversinceMode::Interact(ARanger* Player)
     if(FVector::Dist(P,Door->GetComponentLocation())<285){
         bOpen=!bOpen;Message=bOpen?TEXT("Inn opened"):TEXT("Inn closed");return;
     }
-    for(auto& A:Agents)if(A.bResident&&FVector::Dist(P,A.Model->GetComponentLocation())<245){
+    for(auto& A:Agents)if(Age>=A.Alarm&&A.bResident&&FVector::Dist(P,A.Model->GetComponentLocation())<245){
         const TCHAR* Jobs[]={TEXT("Baker"),TEXT("Scholar"),TEXT("Forester"),TEXT("Sailor")};
         A.Trust=FMath::Min(5,A.Trust+1);
         Message=FString::Printf(TEXT("%s  |  %s"),Jobs[A.Job],A.Trust>1?TEXT("Welcome back, traveller."):TEXT("First visit to Alder Crown?"));
@@ -250,7 +303,7 @@ void AEversinceMode::Buy(ARanger* Player)
 {
     MessageUntil=Age+3;
     Message=TEXT("Visit the baker to buy bread");
-    for(auto& A:Agents)if(A.bResident&&A.Job==0&&FVector::Dist(Player->GetActorLocation(),A.Model->GetComponentLocation())<245){
+    for(auto& A:Agents)if(Age>=A.Alarm&&A.bResident&&A.Job==0&&FVector::Dist(Player->GetActorLocation(),A.Model->GetComponentLocation())<245){
         Message=TEXT("No bread available");
         if(Strategy.states[0].food>0){
             int Cost=Strategy.states[0].food<26?8:4;
@@ -280,11 +333,62 @@ void AEversinceMode::Harvest(ARanger* Player)
     Timber+=3;
     Message=FString::Printf(TEXT("Timber x%d"),Timber);
 }
+void AEversinceMode::Contact(ARanger* Player,FVector Origin,FVector Aim,Motion::Gear Gear)
+{
+    const double Reach=Gear==Motion::Fists?185.:Gear==Motion::Sword?285.:6500.;
+    const FVector From=Player->GetActorLocation();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(Encounter),true,Player);
+    double Best=Reach+FVector::Dist(From,Origin);
+    FAtlasAgent* Found=nullptr;
+    for(auto& A:Agents){
+        const FVector Center=A.Model->GetComponentLocation()+FVector::UpVector*(A.bResident?98:67);
+        const double Along=FVector::DotProduct(Center-Origin,Aim);
+        if(Along<0||Along>=Best||FVector::Dist(From,Center)>Reach)continue;
+        if(FVector::Dist(Center,Origin+Aim*Along)>(Reach<300?95:58))continue;
+        if(GetWorld()->LineTraceTestByChannel(Origin,Center,ECC_Visibility,Query)||
+            GetWorld()->LineTraceTestByChannel(From,Center,ECC_Visibility,Query))continue;
+        Best=Along;Found=&A;Spark=Center;
+    }
+    if(!Found)return;
+    Found->Alarm=Age+4.;
+    Found->Flinch=Age+.31;
+    Found->Trust=0;
+    Flash=.28;
+    Effect=Gear;
+    for(auto& A:Agents)if(FVector::Dist(A.Model->GetComponentLocation(),Spark)<660)A.Alarm=Age+4;
+}
 void AEversinceHUD::DrawHUD()
 {
     Super::DrawHUD();
     auto* Mode=GetWorld()->GetAuthGameMode<AEversinceMode>();
     if(!Mode||!Canvas)return;
+    const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.5f;
+    if(auto* Ranger=Cast<ARanger>(GetOwningPawn())){
+        const TCHAR* Labels[]={TEXT("Fists"),TEXT("Hatchet"),TEXT("Sword"),TEXT("Bow"),TEXT("Crown rifle")};
+        FString Label=Labels[Ranger->Action.gear];
+        if(Ranger->Action.loading)Label=TEXT("Reloading");
+        else if(Ranger->Action.gear==Motion::Rifle)Label+=FString::Printf(TEXT("    %d / 4"),Ranger->Action.charges);
+        if(Ranger->bPull)Label=TEXT("Tether");
+        DrawText(Label,FLinearColor(1,.84,.53),25,Canvas->SizeY-48);
+        DrawRect(Ranger->bPull?FLinearColor(.2,.9,1):FLinearColor::White,X-2,Y-2,4,4);
+    }
+    if(Mode->Flash>0){
+        FVector P=Project(Mode->Spark);
+        const double T=1-Mode->Flash/.28;
+        const bool Slash=Mode->Effect==Motion::Sword;
+        const bool Arc=Mode->Effect==Motion::Bow;
+        FLinearColor Hue=Arc?FLinearColor(.28,1,.87):Mode->Effect==Motion::Rifle?
+            FLinearColor(1,.41,.13):FLinearColor(1,.87,.6);
+        Hue.A=1-T;
+        const int N=Mode->Effect==Motion::Fists?6:12;
+        for(int I=0;I<N;I++){
+            double A=2*PI*I/N;
+            double R=6+T*(I%2?25:38);
+            double DX=FMath::Cos(A)*R,DY=FMath::Sin(A)*R;
+            if(Slash){DX=R*(I%2?-1:1);DY=-DX*.7+I-6;}
+            if(P.Z>0)DrawLine(P.X+DX*.55,P.Y+DY*.55,P.X+DX,P.Y+DY,Hue,2);
+        }
+    }
     DrawText(Mode->Status,FLinearColor::White,25,24,nullptr,1.22f);
     DrawText(Mode->Message,FLinearColor(1,.79f,.43f),25,55);
 }

@@ -20,7 +20,7 @@ with sync_playwright() as pw:
         for (u,v),h in zip(samples,heights):
             out.write(f"{u},{v},{h:.9f}\n")
     names=pg.evaluate("""()=>{
-    window.library={Hatchet:gear[3],Ranger:hero.children[0],Wing:wing,Ship:brig,Boat:vessel}
+    window.library={Hatchet:gear[3],Sword:gear[4],Bow:gear[5],Rifle:gear[6],Ranger:hero.children[0],Wing:wing,Ship:brig,Boat:vessel}
     for(let i=0;i<4;i++){library['Joint'+i]=limbs[i];library['End'+i]=limbs[i].children[0];library['Resident'+i]=villager(i+1)}
     for(let name of ['Wolf','Tiger','Stag','Gull'])library[name]=creature(name)
     for(let [name,fn] of Object.entries({

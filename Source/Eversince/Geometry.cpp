@@ -92,7 +92,11 @@ UProceduralMeshComponent* Mesh(AActor* Owner,USceneComponent* Parent,const FStri
         if(!S.Read(Name))UE_LOG(LogTemp,Error,TEXT("Invalid Atlas mesh %s"),*Name);
         Shapes.Add(Name,MoveTemp(S));
     }
-    return Build(Owner,Parent,Shapes.FindChecked(Name),Local,Material(TEXT("M_Atlas")),Solid);
+    const bool Metal=Name==TEXT("Cuff")||Name==TEXT("Tether")||Name==TEXT("Sword");
+    const bool Village=Name==TEXT("Keep")||Name==TEXT("Inn")||Name==TEXT("Market")||
+        Name==TEXT("Library")||Name==TEXT("Rock");
+    const TCHAR* Finish=Metal?TEXT("M_Alloy"):Village?TEXT("M_Village"):TEXT("M_Atlas");
+    return Build(Owner,Parent,Shapes.FindChecked(Name),Local,Material(Finish),Solid);
 }
 
 UProceduralMeshComponent* Surface(AActor* Owner,const TArray<FVector>& Positions,
@@ -116,17 +120,27 @@ void Geometry::Pose(UProceduralMeshComponent* Model, const FString& Name, double
     double Cycle=FMath::Sin(Phase);
     for(auto& V:P){
         double Side=V.Y<0?-1:1;
-        if(Human){
+        if(Name==TEXT("Gull")||Name==TEXT("Butterfly")){
+            const double Root=Name==TEXT("Gull")?14.:.4;
+            double Span=FMath::Max(0.,FMath::Abs(V.Y)-Root);
+            double Flap=Cycle*(Name==TEXT("Gull")?.52:1.04);
+            V.Z+=Span*FMath::Sin(Flap);
+            V.Y+=Side*Span*(FMath::Cos(Flap)-1);
+        }else if(Human){
             const double Leg=FMath::Clamp((76.-V.Z)/76.,0.,1.);
             const double Arm=FMath::Clamp((131.-V.Z)/54.,0.,1.)*FMath::Clamp((FMath::Abs(V.Y)-23.)/6.,0.,1.);
+            if(Resting){
+                V.Z+=.8*Cycle*FMath::Clamp((V.Z-85)/50.,0.,1.);
+                continue;
+            }
             V.X+=Side*Cycle*(25*Leg-15*Arm);
             V.Z+=FMath::Max(0.,Side*FMath::Cos(Phase))*Leg*6;
         }else{
             double H=Name==TEXT("Stag")?82:55;
             double Leg=FMath::Clamp(1.-V.Z/H,0.,1.);
             double Step=FMath::Sin(Phase+(V.X>0?1.63:0))*Side;
-            V.X+=Leg*Step*(Running?27:13);
-            V.Z+=Leg*FMath::Max(0.,Step)*(Running?13:6);
+            if(!Resting)V.X+=Leg*Step*(Running?27:13);
+            if(!Resting)V.Z+=Leg*FMath::Max(0.,Step)*(Running?13:6);
             if(Resting&&V.X< -48)V.Z-=FMath::Min(17.,(-V.X-48)*.3)*(.5+.5*Cycle);
         }
     }

@@ -10,7 +10,7 @@ assert project["Modules"][0]["Name"]=="Eversince"
 for path in (root/"Tools").glob("*.py"):
     ast.parse(path.read_text())
 atlas = root/"Content/Atlas"
-expected = set("Hatchet Boat Fir Gull Inn Keep Library Maple Market Palm Ranger Rock Ship Stag Tiger Wing Wolf".split())
+expected = set("Hatchet Sword Bow Rifle Tether Cuff Lantern Butterfly Meadow Boat Fir Gull Inn Keep Library Maple Market Palm Ranger Rock Ship Stag Tiger Wing Wolf".split())
 expected.update(f"{name}{i}" for name in ("Joint","End","Resident") for i in range(4))
 assert expected == {path.stem for path in atlas.glob("*.evm")}
 triangles = 0

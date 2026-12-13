@@ -5,6 +5,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "Atlas.h"
+#include "Motion.h"
 #include "Eversince.generated.h"
 
 class UCameraComponent;
@@ -18,7 +19,7 @@ struct FAtlasAgent
 {
     UProceduralMeshComponent* Model = nullptr;
     FString Shape;
-    double NextPose=0;
+    double NextPose=0, Alarm=0, Flinch=0;
     FVector Home = FVector::ZeroVector;
     FVector Goal = FVector::ZeroVector;
     double Next = 0, Phase = 0;
@@ -37,6 +38,11 @@ public:
     void Interact(class ARanger* Player);
     void Harvest(ARanger* Player);
     void Buy(ARanger* Player);
+    void Contact(ARanger* Player, FVector Origin, FVector Aim, Motion::Gear Gear);
+    TArray<UProceduralMeshComponent*> Flyers;
+    FVector Spark=FVector::ZeroVector;
+    double Flash=0;
+    Motion::Gear Effect=Motion::Fists;
     FString Status;
     FString Message;
     double MessageUntil = 0;
@@ -76,6 +82,16 @@ public:
 private:
     void ChangeView();
     void Equip();
+    void Hook();
+    void Release();
+    void Select(Motion::Gear Gear);
+    void Unarmed(){Select(Motion::Fists);}
+    void Blade(){Select(Motion::Sword);}
+    void Archer(){Select(Motion::Bow);}
+    void Marksman(){Select(Motion::Rifle);}
+    void Reload();
+    void Resolve();
+    friend class AEversinceHUD;
     void Chop();
     void Trade();
     void Use();
@@ -89,10 +105,17 @@ private:
     USceneComponent* Wing = nullptr;
     USceneComponent* Joints[4]{};
     USceneComponent* Ends[4]{};
-    USceneComponent* Hatchet = nullptr;
+    USceneComponent* Props[Motion::Count]{};
+    USceneComponent* Cable = nullptr;
+    USceneComponent* Left = nullptr;
+    USceneComponent* Cuff = nullptr;
+    TWeakObjectPtr<UPrimitiveComponent> Anchor;
+    FVector SocketPoint = FVector::ZeroVector;
+    bool bPull=false;
+    Motion::Action Action;
+    double Fall=0, Lean=0, Sway=0;
     USceneComponent* Hands = nullptr;
-    double SwingTime = 0;
-    bool bEquipped = false;
+
     double Phase = 0, Impact = 0;
     int32 View = 2;
 };

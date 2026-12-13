@@ -74,7 +74,7 @@ def sample(name, uv):
     return result
 
 
-for name in ("M_Atlas","M_Land","M_Sea"):
+for name in ("M_Atlas","M_Land","M_Sea","M_Alloy","M_Village"):
     path = folder+"/"+name
     if lib.does_asset_exist(path):
         continue
@@ -84,7 +84,27 @@ for name in ("M_Atlas","M_Land","M_Sea"):
     base=node("VertexColor")
     uv=node("TextureCoordinate")
     rough=scalar(.72)
-    if name=="M_Atlas":
+    if name=="M_Alloy":
+        output(scalar(.73),"METALLIC")
+        rough=lerp(scalar(.31),scalar(.18),op("Fresnel"))
+    elif name=="M_Village":
+        # Project in world units so adjacent wall panels share a continuous grain.
+        pos=node("WorldPosition")
+        def project(u,v):
+            x=op("DotProduct",A=pos,B=color(*u))
+            y=op("DotProduct",A=pos,B=color(*v))
+            coord=mul(op("AppendVector",A=x,B=y),scalar(.003))
+            mirror=op("Abs",Input=op("Subtract",A=mul(op("Frac",Input=coord),scalar(2)),B=scalar(1)))
+            return sample("surfaces",op("Add",A=mul(mirror,scalar(.478)),B=node("Constant2Vector",r=.511,g=.011)))
+        x,y,z=(1,0,0),(0,1,0),(0,0,1)
+        n=op("Abs",Input=node("PixelNormalWS"))
+        east=op("DotProduct",A=n,B=color(*x))
+        top=op("DotProduct",A=n,B=color(*z))
+        stone=lerp(lerp(project(x,z),project(y,z),east),project(x,y),top)
+        grain=op("DotProduct",A=stone,B=color(.21,.72,.07))
+        base=mul(base,op("Add",A=scalar(.74),B=mul(grain,scalar(1.15))))
+        rough=lerp(scalar(.82),scalar(.48),grain)
+    elif name=="M_Atlas":
         alpha=(base,"A")
         skin=sample("portraits",uv)
         cape=sample("fabrics",uv)
