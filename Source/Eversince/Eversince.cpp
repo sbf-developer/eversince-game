@@ -201,11 +201,11 @@ void AEversinceMode::UpdateAgents(float Dt,const FVector& Player)
             continue;
         }
         if(Age>=A.Next||Flee){
-            A.Next=Age+FMath::FRandRange(3,10);
+            A.Next=Age+FMath::FRandRange(3.,10.);
             FVector Base=A.Home;
             if(Age>=A.Alarm&&A.bResident&&Hour>=8&&Hour<18)Base=Site(14+A.Job*2,-3);
             if(Age>=A.Alarm&&A.bResident&&A.Trust>2&&Distance<1100)Base=Player;
-            A.Goal=Flee?At+(At-Player).GetSafeNormal2D()*800:Base+FVector(FMath::FRandRange(-290,290),FMath::FRandRange(-290,290),0);
+            A.Goal=Flee?At+(At-Player).GetSafeNormal2D()*800:Base+FVector(FMath::FRandRange(-290.,290.),FMath::FRandRange(-290.,290.),0);
         }
         FVector Dir=(A.Goal-At).GetSafeNormal2D();
         bool Resting=FVector::Dist2D(A.Goal,At)<35||(!Scared&&A.bResident&&Distance<180);

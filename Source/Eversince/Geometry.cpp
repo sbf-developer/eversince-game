@@ -1,6 +1,7 @@
 #include "Geometry.h"
 #include "Engine/World.h"
 #include "Materials/Material.h"
+#include "MaterialDomain.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"

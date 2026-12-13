@@ -130,7 +130,7 @@ for name in ("M_Atlas","M_Land","M_Sea","M_Alloy","M_Village"):
         ripple=op("Sine",Input=op("DotProduct",A=waves,B=node("Constant2Vector",r=1,g=3)))
         base=lerp(color(.006,.085,.12),color(.02,.23,.25),op("Fresnel"))
         rough=op("Add",A=scalar(.19),B=mul(ripple,scalar(.065)))
-        output(mul(color(0,0,3),ripple),"WORLD_POSITION_OFFSET")
+        # World position offset is not exposed to Python in UE 5.5, so the sea ripples through roughness only.
     output(base,"BASE_COLOR")
     output(rough,"ROUGHNESS")
     graph.recompile_material(mat)
